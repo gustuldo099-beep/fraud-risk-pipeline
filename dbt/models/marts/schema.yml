@@ -1,0 +1,23 @@
+version: 2
+
+models:
+  - name: mart_fraud_analysis
+    description: "Visão analítica de fraude por cliente e cidade — alimenta o dashboard Streamlit"
+    columns:
+      - name: client_id
+        tests: [not_null]
+      - name: fraud_rate_pct
+        description: "% de transações com score >= 50 sobre o total do cliente"
+      - name: total_amount
+        tests: [not_null]
+
+  - name: mart_risk_score
+    description: "Score de risco de crédito por cliente — consultado pela API FastAPI"
+    columns:
+      - name: client_id
+        tests: [not_null, unique]
+      - name: risk_score
+        description: "Score 0-100. Acima de 70 = alto risco."
+        tests: [not_null]
+      - name: cpf
+        tests: [not_null]

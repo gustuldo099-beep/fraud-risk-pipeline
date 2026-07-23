@@ -1,0 +1,42 @@
+# ── Build stage ───────────────────────────────────────────────────────────────
+# Usamos slim para reduzir tamanho final. Fixamos minor version (3.11) mas não
+# patch, para receber correções de segurança sem quebrar o build.
+FROM python:3.11-slim AS builder
+
+WORKDIR /app
+
+# Instala o Poetry via pip — fica no PATH padrão do Python (/usr/local/bin),
+# por isso NÃO usamos POETRY_HOME aqui (esse env var só funciona com o
+# instalador oficial curl | python, não com pip install).
+ENV POETRY_VERSION=1.8.2 \
+    POETRY_VIRTUALENVS_IN_PROJECT=true \
+    POETRY_NO_INTERACTION=1
+
+RUN pip install --no-cache-dir "poetry==${POETRY_VERSION}"
+
+# Copia só os arquivos de dependência primeiro (melhor uso de cache de layer)
+COPY pyproject.toml poetry.lock* ./
+RUN poetry install --only main --no-root
+
+# ── Runtime stage ─────────────────────────────────────────────────────────────
+FROM python:3.11-slim AS runtime
+
+WORKDIR /app
+
+# Copia o virtualenv gerado no builder — sem Poetry na imagem final
+COPY --from=builder /app/.venv /app/.venv
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Cria usuário não-root (boa prática de segurança — importante para banco)
+RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
+
+COPY src/ ./src/
+COPY .env.example ./.env.example
+
+RUN chown -R appuser:appgroup /app
+USER appuser
+
+EXPOSE 8000
+
+# --no-access-log reduz ruído nos logs do docker-compose; remova em produção se quiser auditoria
+CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

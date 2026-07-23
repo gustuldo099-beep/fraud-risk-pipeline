@@ -1,0 +1,32 @@
+version: 2
+
+models:
+  - name: int_client_behavior
+    description: "Métricas comportamentais agregadas por cliente (total de transações, ticket médio, coeficiente de variação)"
+    columns:
+      - name: client_id
+        tests: [not_null, unique]
+      - name: avg_amount
+        tests: [not_null]
+      - name: transaction_value_cv
+        description: "Coeficiente de variação dos valores — mede volatilidade de gastos"
+
+  - name: int_fraud_flags
+    description: "Transações com flags de fraude aplicadas e score composto 0-100"
+    columns:
+      - name: transaction_id
+        tests: [not_null, unique]
+      - name: fraud_score
+        tests: [not_null]
+      - name: flag_high_value
+        tests:
+          - accepted_values:
+              values: [0, 1]
+      - name: flag_unusual_location
+        tests:
+          - accepted_values:
+              values: [0, 1]
+      - name: flag_unusual_hour
+        tests:
+          - accepted_values:
+              values: [0, 1]

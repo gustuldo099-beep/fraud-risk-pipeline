@@ -1,0 +1,56 @@
+# Airflow — o mais complexo dos três.
+# Partimos da imagem oficial do Airflow (não do Python puro) porque ela já vem
+# com o entrypoint, scripts de init e as variáveis de ambiente esperadas pelo
+# docker-compose oficial da Apache. Reescrever isso do zero é armadilha.
+FROM apache/airflow:2.9.1-python3.11
+
+# Usuário padrão da imagem oficial é `airflow` (uid 50000)
+# Instalações de pacotes do sistema precisam de root temporariamente
+USER root
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    # build-essential garante gcc com permissões corretas para o usuário root
+    # que está rodando este RUN — rede de segurança caso o resolver do pip
+    # ainda tente compilar algum pacote do zero
+    build-essential \
+    # psycopg2 precisa de libpq para compilar (mesmo no binary, é boa prática ter)
+    libpq-dev \
+    # dbt-postgres precisa de git para instalar pacotes de dependência
+    git \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Volta para o usuário airflow antes de instalar pacotes Python
+# Instalar como root dentro do container Airflow pode gerar conflitos de permissão
+USER airflow
+
+# Instala dbt-postgres + nossas dependências Python.
+#
+# IMPORTANTE: usamos o constraints file OFICIAL do Airflow. Sem ele, o
+# resolver do pip pode escolher versões de transitivas (SQLAlchemy, em
+# particular) incompatíveis com o Airflow 2.9.1, que exige
+# SQLAlchemy>=1.4.36,<2.0 internamente. Isso já quebrou "airflow db migrate"
+# com ArgumentError em TaskInstance.dag_model quando o resolver escolheu
+# SQLAlchemy 2.0.x por conta de uma dependência transitiva do dbt-core.
+# O constraints file faz o pip respeitar as versões que o Airflow testa.
+#
+# psycopg2-binary é instalado antes em chamada própria: dbt-postgres declara
+# dependência em "psycopg2" (não "-binary"), e sem o binary já satisfazendo
+# essa entrada, o pip tenta compilar do código-fonte — o que falha porque o
+# usuário airflow (não-root) não tem permissão de build nesta imagem.
+ARG AIRFLOW_VERSION=2.9.1
+ARG PYTHON_VERSION=3.11
+ENV AIRFLOW_CONSTRAINTS_URL="https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt"
+
+COPY --chown=airflow:root requirements-airflow.txt /requirements-airflow.txt
+RUN pip install --no-cache-dir psycopg2-binary==2.9.9 \
+    && pip install --no-cache-dir -r /requirements-airflow.txt --constraint "${AIRFLOW_CONSTRAINTS_URL}"
+
+# Copia o projeto para dentro da imagem
+# O volume no docker-compose sobrescreve /opt/airflow/dags em runtime,
+# mas ter o código na imagem garante que o build seja reproduzível offline
+COPY --chown=airflow:root src/ /opt/airflow/src/
+COPY --chown=airflow:root dbt/ /opt/airflow/dbt/
+
+# PYTHONPATH garante que `from src.ingestion...` funcione dentro dos DAGs
+ENV PYTHONPATH="/opt/airflow:${PYTHONPATH}"

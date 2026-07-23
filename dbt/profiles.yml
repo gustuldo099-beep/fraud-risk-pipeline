@@ -1,0 +1,38 @@
+# profiles.yml — configuração de conexão do dbt com o PostgreSQL
+#
+# IMPORTANTE: este arquivo NÃO deve ser commitado com credenciais reais.
+# As variáveis de ambiente são lidas do .env via docker-compose.
+#
+# Para rodar localmente fora do Docker:
+#   export $(cat .env | xargs) && dbt run
+#
+# Documentação: https://docs.getdbt.com/docs/core/connect-data-platform/postgres-setup
+
+fraud_risk:
+  target: dev
+
+  outputs:
+    # ── Ambiente de desenvolvimento (Docker local) ──────────────────
+    dev:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'localhost') }}"
+      port: "{{ env_var('POSTGRES_PORT', '5432') | int }}"
+      dbname: "{{ env_var('POSTGRES_DB', 'fraud_db') }}"
+      user: "{{ env_var('POSTGRES_USER', 'fraud_user') }}"
+      password: "{{ env_var('POSTGRES_PASSWORD', 'changeme') }}"
+      schema: staging        # schema padrão de output — sobrescrito por modelo
+      threads: 4             # paralelismo de modelos; ajuste conforme CPU disponível
+      keepalives_idle: 0     # desativa keepalive (adequado para ambiente local)
+      connect_timeout: 10
+
+    # ── Ambiente de CI (GitHub Actions) ────────────────────────────
+    ci:
+      type: postgres
+      host: localhost
+      port: 5432
+      dbname: fraud_db_test
+      user: fraud_user
+      password: testpassword
+      schema: staging
+      threads: 2
+      connect_timeout: 10

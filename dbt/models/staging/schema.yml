@@ -1,0 +1,31 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    tables:
+      - name: transactions
+      - name: clients
+
+models:
+  - name: stg_transactions
+    description: "Transações bancárias limpas e tipadas"
+    columns:
+      - name: transaction_id
+        tests: [unique, not_null]
+      - name: client_id
+        tests: [not_null]
+      - name: amount
+        tests: [not_null]
+      - name: transaction_type
+        tests:
+          - accepted_values:
+              values: ["PIX", "TED", "DOC", "BOLETO", "DEBITO", "CREDITO"]
+
+  - name: stg_clients
+    description: "Perfis de clientes limpos e tipados"
+    columns:
+      - name: client_id
+        tests: [unique, not_null]
+      - name: cpf
+        tests: [not_null]

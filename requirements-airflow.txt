@@ -1,0 +1,37 @@
+# dbt — nota: dbt-postgres declara dependência em "psycopg2" (não "-binary").
+# Sem psycopg2-binary já satisfazendo essa constraint, o pip tenta compilar
+# psycopg2 do zero, o que falha porque o usuário airflow (não-root) não tem
+# permissão de build no ambiente da imagem oficial. Por isso instalamos
+# psycopg2-binary ANTES do dbt-postgres — o resolver do pip reconhece o pacote
+# já satisfeito e pula a compilação.
+psycopg2-binary==2.9.9
+
+# IMPORTANTE: pinar dbt-core explicitamente. Sem isso, o resolver do pip pode
+# escolher uma versão alpha/pré-lançamento (ex: 2.0.0a2) que exige uma versão
+# de SQLAlchemy incompatível com o Airflow 2.9.1 — quebrando "airflow db
+# migrate" com ArgumentError em TaskInstance.dag_model.
+dbt-core==1.8.0
+dbt-postgres==1.8.0
+
+# SQLAlchemy travado na versão que o Airflow 2.9.1 foi testado contra
+# (Airflow exige SQLAlchemy>=1.4.36,<2.0). O Dockerfile também aplica o
+# constraints file oficial do Airflow como reforço — esse pin aqui é a
+# segunda camada de proteção.
+sqlalchemy==1.4.52
+
+# Dependências do projeto (mesmas do pyproject.toml, mas em formato pip)
+# pandas travado em 2.1.4: é a versão que o constraints file do Airflow 2.9.1
+# também trava. Pedir 2.2.2 aqui entra em conflito direto com a constraint
+# externa aplicada no Dockerfile e quebra o resolver do pip
+# (ResolutionImpossible). Como este requirements-airflow.txt só roda código
+# de ingestão/dbt dentro do Airflow — não o pipeline pandas completo do
+# pyproject.toml principal — a diferença de patch version é segura aqui.
+pandas==2.1.4
+numpy==1.26.4
+faker==24.11.0
+python-dotenv==1.0.1
+pyarrow==16.1.0
+
+# Dashboard
+plotly==5.22.0
+streamlit==1.35.0
